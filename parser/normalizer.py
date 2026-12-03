@@ -33,11 +33,18 @@ def _normalize_brand(brands: Any) -> Optional[str]:
     """Extract a single canonical brand name from the brands list."""
     if not brands:
         return None
-    first = brands[0] if isinstance(brands, list) else brands
+
+    first = brands[0] if isinstance(brands, (list, tuple)) else brands
+
+    if isinstance(first, str):
+        return first.strip() or None
+
     name = _get(first, "name")
-    if name is None:
+
+    if not isinstance(name, str):
         return None
-    name = str(name).strip()
+
+    name = name.strip()
     return name or None
 
 
@@ -120,14 +127,18 @@ def _extract_category(category: Any) -> Optional[str]:
     """Extract a human-readable category title."""
     if category is None:
         return None
-    title = _get(category, "title")
-    if title:
-        return str(title).strip()
-    slug = _get(category, "slug")
-    if slug:
-        return str(slug).strip()
+
     if isinstance(category, str):
-        return category.strip()
+        return category.strip() or None
+
+    title = _get(category, "title")
+    if isinstance(title, str) and title.strip():
+        return title.strip()
+
+    slug = _get(category, "slug")
+    if isinstance(slug, str) and slug.strip():
+        return slug.strip()
+
     return None
 
 
@@ -209,7 +220,7 @@ def normalize_product(raw_product: Any) -> Dict[str, Any]:
         compare_at = None
 
     images = _extract_images(_get(raw_product, "images"))
-    brand = _normalize_brand(_get(raw_product, "brands"))
+    brand = _normalize_brand(_get(raw_product, "brands") or _get(raw_product, "brand"))
     category = _extract_category(_get(raw_product, "category"))
     species = _infer_species(category, title, brand)
 

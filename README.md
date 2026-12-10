@@ -14,7 +14,7 @@ Django REST API для інтернет-магазину товарів для �
 | django-filter | Фільтрація запитів |
 | django-cors-headers | CORS для фронтенду |
 | Pillow | Обробка зображень (генерація мініатюр) |
-| SQLite | База даних (розробка) |
+| PostgreSQL 16 | База даних |
 
 ## Структура
 
@@ -101,6 +101,30 @@ parser/                     # Парсер/сідер для наповненн�
 
 ## Встановлення
 
+### 1. PostgreSQL (локальне встановлення)
+
+Встановіть PostgreSQL 16+ з [postgresql.org](https://www.postgresql.org/download/).
+Під час встановлення запам'ятайте пароль користувача `postgres` — він знадобиться у `.env` (`POSTGRES_PASSWORD`).
+
+Після встановлення служба PostgreSQL має бути запущеною (Windows: Служби → `postgresql-x64-<версія>`).
+Перевірка доступності:
+
+```bash
+pg_isready -h localhost -p 5432
+# очікувано: localhost:5432 - accepting connections
+```
+
+Створіть базу даних (під користувачем `postgres`, пароль буде запитано):
+
+```bash
+psql -h localhost -p 5432 -U postgres -c "CREATE DATABASE shop_for_pets;"
+```
+
+Альтернативно через pgAdmin: створити базу `shop_for_pets` для сервера `localhost:5432`.
+Окремий користувач не потрібен — Django підключається користувачем `POSTGRES_USER` (за замовчуванням `postgres`).
+
+### 2. Python середовище
+
 ```bash
 # Створити віртуальне середовище
 python -m venv venv
@@ -112,6 +136,7 @@ pip install -r requirements.txt
 
 # Налаштувати змінні оточення
 cp .env.example .env
+# Відредагуйте .env та встановіть POSTGRES_PASSWORD
 ```
 
 ## Змінні оточення (.env)
@@ -125,6 +150,11 @@ cp .env.example .env
 | `CHANNEL3_API_KEY` | Channel3 API ключ для парсера | `sk_...` |
 | `PARSER_KEY` | Legacy Channel3 API ключ (залишається для зворотної сумісності) | `sk_...` |
 | `CHANNEL3_API_URL` | Base URL Channel3 API | `https://api.trychannel3.com` |
+| `POSTGRES_DB` | Назва бази даних PostgreSQL | `shop_for_pets` |
+| `POSTGRES_USER` | Користувач PostgreSQL | `postgres` |
+| `POSTGRES_PASSWORD` | Пароль користувача PostgreSQL | `your_secure_password` |
+| `POSTGRES_HOST` | Хост PostgreSQL | `localhost` |
+| `POSTGRES_PORT` | Порт PostgreSQL | `5432` |
 
 ## Pipeline продуктів (Channel3 → Django)
 
@@ -172,13 +202,68 @@ python manage.py test parser
 
 ## Запуск
 
+### Перший запуск (нова база PostgreSQL)
+
 ```bash
-# Застосувати міграції
+# 1. Переконатися, що служба PostgreSQL запущена, а базу shop_for_pets створено (див. розділ «Встановлення»)
+pg_isready -h localhost -p 5432
+
+# 2. Заповнити POSTGRES_* у .env (порядок там же) і застосувати міграції
 python manage.py migrate
 
-# Запустити dev-сервер
+# 3. Запустити dev-сервер
 python manage.py runserver
 ```
+
+### Міграція даних з SQLite (одноразова операція)
+
+Якщо у вас є існуючі дані в SQLite (`db.sqlite3`), їх можна перенести в PostgreSQL через `dumpdata`/`loaddata`.
+Файл `db.sqlite3` при цьому не змінюється та не видаляється — спочатку зробіть його копію як резервну:
+
+```bash
+# 0. Резервна копія SQLite (Windows: Copy-Item db.sqlite3 db.sqlite3.bak)
+cp db.sqlite3 db.sqlite3.bak
+```
+
+Щоб експортувати дані зі старої SQLite-бази, не змінюючи основний `config/settings.py`
+(який вже налаштовано на PostgreSQL), створіть тимчасовий файл `config/settings_sqlite_backup.py`:
+
+```python
+from config.settings import *  # noqa: F401,F403
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
+    }
+}
+```
+
+```bash
+# 1. Експортувати дані з SQLite через тимчасові налаштування
+python manage.py dumpdata --settings=config.settings_sqlite_backup --indent 2 --output data_backup.json
+
+# Видалити тимчасовий файл налаштувань
+rm config/settings_sqlite_backup.py
+
+# 2. (За потреби) Резервна копія поточної PostgreSQL-бази перед імпортом
+pg_dump -h localhost -p 5432 -U postgres -F p -f backup_before_import.sql shop_for_pets
+
+# 3. Застосувати міграції на PostgreSQL
+python manage.py migrate
+
+# 4. Імпортувати дані
+python manage.py loaddata data_backup.json
+
+# 5. Перевірити застосунок і лише після перевірки видалити дамп
+python manage.py check
+rm data_backup.json
+```
+
+**Важливо:** `db.sqlite3` не видаляється автоматично. Зберігайте його (і копію `.bak`) як резервну копію до повної перевірки роботи на PostgreSQL.
 
 - Сервер: `http://localhost:8000/`
 - Swagger: `http://localhost:8000/v1/docs/`

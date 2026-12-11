@@ -24,16 +24,26 @@ environ.Env.read_env(BASE_DIR / ".env")
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = env("SECRET_KEY")
+# The fallback is a local-development placeholder only; always set a real
+# SECRET_KEY in .env for any deployed environment.
+SECRET_KEY = env("SECRET_KEY", default="django-insecure-local-dev-only")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env.bool("DEBUG", default=False)
 
-ALLOWED_HOSTS = env("ALLOWED_HOSTS").split(",")
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in env("ALLOWED_HOSTS", default="localhost,127.0.0.1").split(",")
+    if host.strip()
+]
 
 AUTH_USER_MODEL = "api.CustomUser"
 
-CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS").split(",")
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in env("CORS_ALLOWED_ORIGINS", default="http://localhost:3000").split(",")
+    if origin.strip()
+]
 
 # Application definition
 
@@ -108,10 +118,40 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-DATABASES = {
-    "default": env.db("POSTGRES_URL"),
-}
-DATABASES["default"]["CONN_MAX_AGE"] = 0
+# Local development uses SQLite (see AGENTS.md) so the project can be
+# launched with `python manage.py runserver` without a running PostgreSQL
+# server. PostgreSQL is used only when explicitly configured, either via a
+# connection URL (POSTGRES_URL / DATABASE_URL, e.g. on Vercel) or via the
+# POSTGRES_* variables together with USE_POSTGRES=True.
+_postgres_url = env("POSTGRES_URL", default=None)
+_database_url = env("DATABASE_URL", default=None)
+if _postgres_url:
+    DATABASES = {
+        "default": env.db("POSTGRES_URL"),
+    }
+elif _database_url:
+    DATABASES = {
+        "default": env.db("DATABASE_URL"),
+    }
+elif env.bool("USE_POSTGRES", default=False):
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": env("POSTGRES_DB", default="shop_for_pets"),
+            "USER": env("POSTGRES_USER", default="postgres"),
+            "PASSWORD": env("POSTGRES_PASSWORD", default=""),
+            "HOST": env("POSTGRES_HOST", default="localhost"),
+            "PORT": env.int("POSTGRES_PORT", default=5432),
+        }
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
+DATABASES["default"].setdefault("CONN_MAX_AGE", 0)
 
 
 # Password validation

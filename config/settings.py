@@ -154,6 +154,30 @@ else:
 DATABASES["default"].setdefault("CONN_MAX_AGE", 0)
 
 
+STORAGES = {
+    "default": {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "access_key": env("SUPABASE_S3_ACCESS_KEY"),
+            "secret_key": env("SUPABASE_S3_SECRET_KEY"),
+            "bucket_name": env("SUPABASE_S3_BUCKET"),
+            "region_name": env("SUPABASE_S3_REGION"),
+            "endpoint_url": env("SUPABASE_S3_ENDPOINT"),
+            "addressing_style": "path",
+            "default_acl": None,
+            "querystring_auth": False,
+            "custom_domain": (
+                f"{env('SUPABASE_URL').removeprefix('https://')}"
+                f"/storage/v1/object/public/{env('SUPABASE_S3_BUCKET')}"
+            ),
+        },
+    },
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
+}
+
+
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
 
@@ -192,7 +216,7 @@ PHONENUMBER_DEFAULT_REGION = "UA"
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = "static/"
-MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_ROOT = "media"
 
 
